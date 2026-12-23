@@ -4,6 +4,9 @@ import json
 
 from config.settings import settings
 from engines.assessment_input import AssessmentInputBuilder
+from engines.engine_checkpoint_store import save_engine_checkpoint
+from engines.verification_checkpoint import CheckpointInspector
+from engines.verification_pipeline_models import PipelineStage
 
 
 def main():
@@ -113,11 +116,7 @@ def main():
 
     if output_path.exists():
 
-        existing = json.loads(
-            output_path.read_text(
-                encoding="utf-8"
-            )
-        )
+        existing = CheckpointInspector.decode_json(output_path.read_bytes())
 
         if existing != payload:
 
@@ -129,20 +128,7 @@ def main():
 
     else:
 
-        temp_path = output_path.with_suffix(".tmp")
-
-        try:
-
-            temp_path.write_text(
-                builder.serialize(payload),
-                encoding="utf-8",
-            )
-
-            temp_path.replace(output_path)
-
-        finally:
-
-            temp_path.unlink(missing_ok=True)
+        save_engine_checkpoint(payload, PipelineStage.ASSESSMENT_INPUT, settings.storage_dir)
 
     print("\nSaved:", output_path)
 

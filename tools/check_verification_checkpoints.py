@@ -12,12 +12,14 @@ from engines.verification_checkpoint import (
     CheckpointInspector,
 )
 
-from engines.verification_checkpoint_validator import (
-    CheckpointValidator,
+from engines.verification_report_validator import (
+    ReportCheckpointValidator,
 )
+from engines.verification_execution_planner import ExecutionPlanner
 
 from engines.verification_pipeline_models import (
     CheckpointStatus,
+    PipelineOptions,
 )
 
 
@@ -43,7 +45,7 @@ def main():
 
     inspector = CheckpointInspector()
 
-    validator = CheckpointValidator(
+    validator = ReportCheckpointValidator(
         inspector=inspector,
     )
 
@@ -170,14 +172,8 @@ def main():
 
     assert statistics["valid"] == 0
 
-    results = [
-        validator.validate_research(
-            args.research_id,
-        ),
-        validator.validate_normalization(
-            args.research_id,
-        ),
-    ]
+    plan = ExecutionPlanner(validator).build_plan(PipelineOptions(research_id=args.research_id))
+    results = [stage.checkpoint for stage in plan.stages]
 
     for item in results:
 
@@ -192,6 +188,9 @@ def main():
                 f"pass content validation"
             )
 
+    if plan.stages[-1].checkpoint.stage.value != "report" or plan.blocked:
+        raise AssertionError("Verification checkpoints are incomplete")
+
     print("\n--- FINAL STATUS ---\n")
 
     print("Checkpoint discovery: PASSED")
@@ -199,8 +198,7 @@ def main():
     print("SHA256 calculation: PASSED")
     print("Repeated inspection: PASSED")
     print("Checkpoint immutability: PASSED")
-    print("Content validation: PASSED")
-    print("Dependency validation: PASSED")
+    print(f"Content and dependency validation: {len(results)}/{len(results)} PASSED")
 
     print("No checkpoint was modified.")
     print("No API request was made.")

@@ -6,13 +6,14 @@ import re
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from config.settings import settings
 from core.logger import logger
 
 from engines.assessment_input import AssessmentInputBuilder
 from engines.assessment_models import BatchAssessmentResult
+from engines.engine_checkpoint_store import save_engine_checkpoint
+from engines.verification_pipeline_models import PipelineStage
 
 from providers.llm import get_llm_provider
 from providers.llm_providers.base import LLMResponse
@@ -441,51 +442,9 @@ class AssessmentEngine:
         self,
         report: dict,
     ) -> Path:
-
-        path = self.get_output_path(
-            report["research_id"],
-            report["batch_id"],
+        path = save_engine_checkpoint(
+            report, PipelineStage.ASSESSMENT, settings.storage_dir,
         )
-
-        path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        if path.exists():
-            raise FileExistsError(path)
-
-        temp_path = None
-
-        try:
-
-            with NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=path.parent,
-                suffix=".tmp",
-                delete=False,
-            ) as temp:
-
-                temp_path = Path(temp.name)
-
-                json.dump(
-                    report,
-                    temp,
-                    ensure_ascii=False,
-                    indent=2,
-                )
-
-            # Atomic creation without overwriting
-            # an existing checkpoint on Linux.
-            temp_path.hardlink_to(path) if False else path.hardlink_to(temp_path)
-
-        finally:
-
-            if temp_path is not None:
-                temp_path.unlink(
-                    missing_ok=True
-                )
 
         logger.success(
             "Assessment report saved: {}",

@@ -42,10 +42,46 @@ def register_authoring_commands(commands):
     )
     import_parser.add_argument("--research-id", required=True)
     import_parser.add_argument("--file", dest="import_script", required=True)
+
+    approve_parser = modes.add_parser(
+        "approve", help="Manually review every draft section before voice generation",
+    )
+    approve_parser.add_argument("--script", type=Path, required=True)
+    approve_parser.add_argument("--reviewer", required=True)
+    check_parser = modes.add_parser("check", help="Validate the approved Phase 3 script input")
+    check_parser.add_argument("--script", type=Path, required=True)
     return script_parser
 
 
 def handle_script_command(args):
+    if args.script_command in ("approve", "check"):
+        from engines.script_contract import load_approved_script, load_script_bundle, save_approval
+
+        if args.script_command == "check":
+            bundle, _ = load_approved_script(args.script)
+            print(f"Approved voice input: {len(bundle.sections)} sections; publication NOT approved.")
+            return True
+        bundle, hashes = load_script_bundle(args.script)
+        notes = []
+        with open("/dev/tty", "r", encoding="utf-8") as tty:
+            for index, section in enumerate(bundle.sections):
+                print(f"\nSection {index + 1}:\n{section['text']}")
+                print("Approved claims:", {str(k): bundle.approved_claims[str(k)] for k in section["claim_ids"]})
+                print("After checking that this section adds no unapproved facts, type APPROVE:", flush=True)
+                if tty.readline().strip() != "APPROVE":
+                    raise ValueError("Draft not approved; no approval file was written")
+                print("Review notes (required):", flush=True)
+                note = tty.readline().strip()
+                if not note:
+                    raise ValueError("Review notes are required")
+                notes.append(note)
+        _, current_hashes = load_script_bundle(args.script)
+        if hashes != current_hashes:
+            raise ValueError("Draft changed during manual review")
+        print("Saved separate content approval:", save_approval(
+            args.script, args.reviewer, notes, expected_hashes=hashes,
+        ))
+        return True
     research_id = args.research_id
     validator = ReportCheckpointValidator()
     report_checkpoint = validator.validate_report(research_id)

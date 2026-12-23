@@ -7,6 +7,10 @@ from cli.authoring import (
     register_authoring_commands,
     handle_script_command,
 )
+from cli.verification import (
+    register_verification_commands,
+    handle_verification_command,
+)
 from database.usage import get_usage_summary
 from engines.research import ResearchEngine
 from rich.console import Console
@@ -246,6 +250,10 @@ def main() -> int:
         type=int,
         default=settings.default_duration,
         help="Target video duration in seconds",
+    )
+    research_parser.add_argument(
+        "--allow-api", action="store_true", required=True,
+        help="Explicitly allow a paid research request",
     )
 
     register_verification_commands(commands)

@@ -6,6 +6,9 @@ import re
 from config.settings import settings
 from core.logger import setup_logger, logger
 from engines.source_quality import SourceQualityEngine
+from engines.engine_checkpoint_store import save_engine_checkpoint
+from engines.verification_checkpoint import CheckpointInspector
+from engines.verification_pipeline_models import PipelineStage
 
 
 def main():
@@ -59,11 +62,7 @@ def main():
         / filename
     )
 
-    report = json.loads(
-        input_path.read_text(
-            encoding="utf-8"
-        )
-    )
+    report = CheckpointInspector.decode_json(input_path.read_bytes())
 
     if (
         report["research_id"] != args.research_id
@@ -126,29 +125,7 @@ def main():
         report["claims"]
     )
 
-    output_path.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    temp_path = output_path.with_suffix(".tmp")
-
-    try:
-
-        temp_path.write_text(
-            json.dumps(
-                result,
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
-
-        temp_path.replace(output_path)
-
-    finally:
-
-        temp_path.unlink(missing_ok=True)
+    save_engine_checkpoint(result, PipelineStage.SOURCE_QUALITY, settings.storage_dir)
 
     print("\nSaved:", output_path)
 

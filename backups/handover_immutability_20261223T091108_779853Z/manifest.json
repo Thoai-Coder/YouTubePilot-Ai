@@ -1,0 +1,13 @@
+{
+  "engines/research.py": "d6ef9f9009ae622a4c2bc58ea8e00ce5ec5dfe6f6e2ff35f5b2c4e5a77c39d88",
+  "engines/evidence.py": "53c547d07027f1290ab6778e02704d1b455e0e6935f60039a4601be9a0ffc55d",
+  "engines/evidence_mapping.py": "88cf71cc4c4cce2cf6eef6ed728d9bfebee53108cf9b1fa14b223dd77a589018",
+  "engines/source_quality.py": "6436009a571cc87fbed095a4f8b9b024e33dffe2b05ef3890860b1a0575661e0",
+  "engines/assessment_input.py": "314d1d141ae03131e6f54470cc7836b937f1ea688055103f7180a20081e34f12",
+  "engines/assessment.py": "8b722f7ab42e395365106b097c45dea0aa6901bef87a2e99bbb6d3258099c493",
+  "engines/phase2_author.py": "8a2119dfc952d3a74dd5d1cca2b1b835af2f348ab077d6094b62a14084972dd1",
+  "README.md": "c17acd768a34fedbe52b9031929952f3fea93514c9868d4e73367a877a376978",
+  "tools/check_normalization.py": "7146e3296de35286a5d83ac75fdfccd717ed46ec2983e377d3ec295ae84084e0",
+  "tools/check_source_quality.py": "4f9838d3297ba2eff82175fa268874141953ffc7537064ab9615cb32d805d191",
+  "tools/check_assessment_input.py": "e60130b1b133b0c3e824dd0892f486a091f883eb2c77bce53748c71b42f7276a"
+}

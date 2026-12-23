@@ -1,43 +1,49 @@
 
-import json
+import argparse
 
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+from config.settings import settings
 from core.logger import setup_logger, logger
+from engines.engine_checkpoint_store import save_engine_checkpoint
 from engines.verification import VerificationEngine
+from engines.verification_pipeline_models import CheckpointStatus, PipelineStage
+from engines.verification_report_validator import ReportCheckpointValidator
 
 
 def main():
 
-    research_path = Path(
-        "storage/research/"
-        "d9abcfa942754eadba2f0cee88dacd31.json"
-    )
+    parser = argparse.ArgumentParser(description="Normalize claims without replacing checkpoints")
+    parser.add_argument("--research-id", required=True)
+    parser.add_argument("--allow-api", action="store_true")
+    args = parser.parse_args()
+    validator = ReportCheckpointValidator()
+    checkpoint = validator.validate_research(args.research_id)
+    if checkpoint.status != CheckpointStatus.VALID:
+        raise ValueError("A valid research checkpoint is required")
+    research_path = Path(checkpoint.path)
 
     engine = VerificationEngine()
 
     report = engine.load_research(research_path)
 
-    output_dir = Path(
-        "storage/verification/normalized"
+    output_path = validator.inspector.get_checkpoint_path(
+        args.research_id, PipelineStage.NORMALIZATION,
     )
 
-    output_dir.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    output_path = output_dir / (
-        f'{report["research_id"]}.json'
-    )
-
-    if output_path.exists():
+    existing = validator.validate_normalization(args.research_id)
+    if existing.status != CheckpointStatus.MISSING:
+        if existing.status != CheckpointStatus.VALID:
+            raise ValueError("Existing normalization checkpoint is invalid or stale")
         print("Normalized report already exists:")
         print(output_path)
         print("Skipping API request.")
         return
+
+    if not args.allow_api:
+        raise PermissionError("Claim normalization requires --allow-api")
 
     candidates = engine.extract_claims(report)
 
@@ -89,7 +95,7 @@ def main():
         "created_at": datetime.now(
             timezone.utc
         ).isoformat(),
-        "research_path": str(research_path),
+        "research_path": f"storage/research/{args.research_id}.json",
         "candidate_count": len(candidates),
         "normalized_count": len(result.claims),
         "discarded_count": len(
@@ -104,22 +110,8 @@ def main():
         "verification_status": "pending",
     }
 
-    temp_path = output_path.with_suffix(".tmp")
-
-    try:
-        temp_path.write_text(
-            json.dumps(
-                output,
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
-
-        temp_path.replace(output_path)
-
-    finally:
-        temp_path.unlink(missing_ok=True)
+    validator.validate_normalization_payload(output, report, candidates)
+    save_engine_checkpoint(output, PipelineStage.NORMALIZATION, settings.storage_dir)
 
     print("\n--- NORMALIZED CLAIMS ---\n")
 

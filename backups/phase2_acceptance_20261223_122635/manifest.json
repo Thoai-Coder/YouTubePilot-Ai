@@ -1,0 +1,10 @@
+{
+  "main.py": "c61621fa9649919171dbae730f5c0238f1f60e18735a7ee6da6cbdd0805ebde0",
+  "engines/phase2_author.py": "3ddbd7d5b14f6c6f7a299a533db1f3e4cc97762b988ce18760c58c52dd3a96b6",
+  "engines/phase2_stages.py": "cb89649acdad1403e6f374577b5e16610e48afa57affa3fba1714b2f273a77b1",
+  "cli/authoring.py": "74082e73fbae7a356ae819e9705c56bb3a9fae84aad86e5202e7c7957cea5f6c",
+  "cli/verification.py": "fd14a6e1207649c388a25541cfe07f2ff5f2e5130e66330af3f609f34bf23229",
+  "tools/ytp_phase2.py": "aa775cc752851e3d66b56df052a7acee067e234e880f4b2c8e4b9ce44c2e74c2",
+  "tools/check_verification_checkpoints.py": "e456aec8791e97f54f86e722a44407db861a919c8546864979f2fc6228b51c69",
+  "README.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

@@ -28,6 +28,13 @@ def register_verification_commands(commands):
         required=True,
     )
 
+    run_parser = subcommands.add_parser(
+        "run", help="Resume verification, creating only missing checkpoints",
+    )
+    run_parser.add_argument("--research-id", required=True)
+    run_parser.add_argument("--dry-run", action="store_true")
+    run_parser.add_argument("--allow-api", action="store_true")
+
     report_parser = subcommands.add_parser(
         "report",
         help="Build or reuse verification report",
@@ -583,12 +590,40 @@ def handle_inspect(args, console: Console):
     )
 
 
+def handle_run(args, console: Console):
+    from engines.phase2_pipeline import Phase2Pipeline
+    from engines.verification_pipeline_models import PipelineOptions
+
+    options = PipelineOptions(
+        research_id=args.research_id,
+        dry_run=args.dry_run,
+        allow_api=args.allow_api,
+    )
+
+    def paid(operation, *operation_args, **operation_kwargs):
+        if not options.allow_api:
+            raise PermissionError("API execution requires --allow-api")
+        return operation(*operation_args, **operation_kwargs)
+
+    plan = Phase2Pipeline(paid=paid).run(options)
+    table = Table(title="Verification execution plan" if options.dry_run else "Verification completed")
+    for label in ("Checkpoint", "Status", "Action", "Reason"):
+        table.add_column(label)
+    for item in plan.stages:
+        table.add_row(item.checkpoint.key, item.checkpoint.status.value,
+                      item.action.value, Text(item.reason))
+    console.print(table)
+    console.print("Dry-run: no engines called or files written." if options.dry_run
+                  else "Manual claim review and script review are still required. Publication is not approved.")
+
+
 def handle_verification_command(
     args: argparse.Namespace,
     console: Console,
 ):
 
     handlers = {
+        "run": handle_run,
         "report": handle_report,
         "status": handle_status,
         "inspect": handle_inspect,

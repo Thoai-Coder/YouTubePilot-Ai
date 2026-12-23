@@ -1,6 +1,4 @@
 
-import json
-
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,6 +6,8 @@ from uuid import uuid4
 
 from config.settings import settings
 from core.logger import logger
+from engines.engine_checkpoint_store import save_engine_checkpoint
+from engines.verification_pipeline_models import PipelineStage
 
 from prompts.research import (
     RESEARCH_SYSTEM_PROMPT,
@@ -134,30 +134,9 @@ class ResearchEngine:
         }
 
     def save_report(self, report: dict) -> Path:
-
-        output_path = (
-            self.output_dir
-            / f'{report["research_id"]}.json'
+        output_path = save_engine_checkpoint(
+            report, PipelineStage.RESEARCH, self.output_dir.parent,
         )
-
-        temp_path = output_path.with_suffix(".tmp")
-
-        try:
-            with temp_path.open(
-                "w",
-                encoding="utf-8",
-            ) as file:
-                json.dump(
-                    report,
-                    file,
-                    ensure_ascii=False,
-                    indent=2,
-                )
-
-            temp_path.replace(output_path)
-
-        finally:
-            temp_path.unlink(missing_ok=True)
 
         logger.success(
             "Research report saved: {}",

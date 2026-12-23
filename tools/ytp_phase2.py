@@ -348,7 +348,9 @@ def run():
             copy_data(rid, work)
             with patch.object(type(settings), "storage_dir", property(lambda self: work)):
                 require(Path(settings.storage_dir) == work, "Cấu hình storage_dir chưa trỏ đến bản sao")
-                validator, plan = pipeline(rid, work, expected, writer, Executor)
+                from core.operation_lock import storage_operation_lock
+                with storage_operation_lock(ROOT):
+                    validator, plan = pipeline(rid, work, expected, writer, Executor)
                 integration_checks(rid, work, validator, plan, Executor)
             if save_new:
                 saved = ReportCheckpointValidator().validate_report(rid)

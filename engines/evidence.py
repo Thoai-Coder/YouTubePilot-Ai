@@ -22,6 +22,8 @@ import json
 from pathlib import Path
 
 from core.logger import logger
+from engines.engine_checkpoint_store import save_engine_checkpoint
+from engines.verification_pipeline_models import PipelineStage
 
 from engines.evidence_models import (
     EvidenceClaim,
@@ -446,61 +448,9 @@ class EvidenceEngine:
         self,
         report: dict,
     ) -> Path:
-
-        research_id = report["research_id"]
-
-        if not re.fullmatch(
-            r"[a-f0-9]{32}",
-            research_id,
-        ):
-            raise ValueError(
-                "Invalid research ID"
-            )
-
-        output_dir = (
-            settings.storage_dir
-            / "verification"
-            / "evidence"
-            / research_id
+        output_path = save_engine_checkpoint(
+            report, PipelineStage.EVIDENCE, settings.storage_dir,
         )
-
-        output_dir.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        batch_id = report["batch_id"]
-
-        output_path = (
-            output_dir
-            / f"batch_{batch_id:03d}.json"
-        )
-
-        if output_path.exists():
-            raise FileExistsError(output_path)
-
-        temp_path = output_path.with_suffix(
-            ".tmp"
-        )
-
-        try:
-
-            temp_path.write_text(
-                json.dumps(
-                    report,
-                    ensure_ascii=False,
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
-
-            temp_path.replace(output_path)
-
-        finally:
-
-            temp_path.unlink(
-                missing_ok=True
-            )
 
         logger.success(
             "Evidence report saved: {}",

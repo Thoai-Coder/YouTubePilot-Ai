@@ -1,7 +1,9 @@
 """Human decisions are separate from the immutable verification report."""
 from pathlib import Path
 import json, hashlib, re
+import os
 from datetime import datetime, timezone
+from engines.verification_checkpoint import CheckpointInspector
 
 class ReviewError(ValueError): pass
 
@@ -11,6 +13,10 @@ def check(ok, msg):
 
 def fingerprint(data):
     return hashlib.sha256(json.dumps(data,ensure_ascii=False,sort_keys=True,allow_nan=False).encode()).hexdigest()
+
+def read_object(path):
+    """Use the same strict JSON decoder as checkpoint and handoff validation."""
+    return CheckpointInspector.decode_json(Path(path).read_bytes())
 
 def template(report, sha):
     sources={s.source_id:s.url for s in report.sources}
@@ -52,6 +58,7 @@ def approved(base, form):
     return result
 
 def validate_script(data, claims, seconds):
+    check(type(seconds)==int and 360<=seconds<=900,"Thời lượng cần 360–900 giây")
     check(isinstance(data,dict) and set(data)=={"sections"} and isinstance(data["sections"],list),
           "Sai cấu trúc kịch bản")
     sections=data["sections"]
@@ -89,9 +96,36 @@ def create_script(topic,claims,seconds,paid):
                 temperature=0.3,max_tokens=8192,json_mode=True,operation="script_generation",video_id=None)
     resp=paid(request)
     check(str(resp.finish_reason).split(".")[-1].upper()=="STOP","Phản hồi chưa hoàn tất")
-    return json.loads(resp.text)
+    return CheckpointInspector.decode_json(resp.text.encode("utf-8"))
+
+def write_narration(path, content):
+    """Publish complete UTF-8 narration atomically without replacing any target."""
+    from tempfile import NamedTemporaryFile
+    temp = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, prefix=".narration-", delete=False) as stream:
+            temp = Path(stream.name)
+            stream.write(content.encode("utf-8"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temp, path)
+        fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
 
 def workflow(root,report,sha,seconds,args,writer,paid):
+    from core.operation_lock import storage_operation_lock
+    with storage_operation_lock(root):
+        return _workflow(root,report,sha,seconds,args,writer,paid)
+
+
+def _workflow(root,report,sha,seconds,args,writer,paid):
     from tempfile import TemporaryDirectory
     folder=root/"scripts"/report.research_id/sha
     check(folder.resolve()==folder,"Thư mục kịch bản có liên kết")
@@ -100,7 +134,7 @@ def workflow(root,report,sha,seconds,args,writer,paid):
     check(not path.is_symlink(),"Liên kết phiếu không hợp lệ")
     if not path.exists():writer.write(path,base)
     print("Phiếu duyệt",path)
-    form=json.loads(path.read_text(encoding="utf8"))
+    form=read_object(path)
     check(isinstance(form,dict) and form.get("report_sha256")==sha and form.get("research_id")==report.research_id,
           "Phiếu sai báo cáo")
     if args.review:
@@ -144,25 +178,31 @@ def workflow(root,report,sha,seconds,args,writer,paid):
     meta=dict(research_id=report.research_id,report_sha256=sha,review_sha256=version,
               target_seconds=seconds,publication_approved=False,manual_review_required=True)
     if script.exists():
-        existing=json.loads(script.read_text())
+        existing=read_object(script)
+        check(isinstance(existing,dict),"Sai cấu trúc kịch bản đã lưu")
         check(all(existing.get(k)==v for k,v in meta.items()),"Sai thông tin kịch bản")
+        check(existing.get("approved_claims")=={str(k):v for k,v in claims.items()},
+              "Nhận định trong kịch bản khác phiếu duyệt")
         draft=dict(sections=existing["sections"])
         check(fingerprint(draft)==existing.get("draft_sha256"),"Kịch bản đã thay đổi")
         if args.import_script:
-            check(json.loads(Path(args.import_script).read_text())==draft,"Đã có bản khác, không ghi đè")
+            check(read_object(args.import_script)==draft,"Đã có bản khác, không ghi đè")
     elif args.import_script:
-        draft=json.loads(Path(args.import_script).read_text())
+        draft=read_object(args.import_script)
     else:
         draft=create_script(report.topic,claims,seconds,paid)
     estimate=validate_script(draft,claims,seconds)
-    check(fingerprint(json.loads(path.read_text()))==version,"Phiếu vừa thay đổi")
+    if script.exists():
+        check(type(existing.get("estimated_seconds"))==int and existing["estimated_seconds"]==estimate,
+              "Ước tính thời lượng trong kịch bản đã thay đổi")
+    check(fingerprint(read_object(path))==version,"Phiếu vừa thay đổi")
     check(hashlib.sha256((root/"verification"/"reports"/(report.research_id+".json")).read_bytes()).hexdigest()==sha,
           "Báo cáo vừa thay đổi")
     if not script.exists():
         writer.write(script,dict(**meta,**draft,draft_sha256=fingerprint(draft),estimated_seconds=estimate,approved_claims=claims))
     content="\n\n".join(s["text"].strip() for s in draft["sections"])+"\n"
     if not txt.exists():
-        with txt.open("x",encoding="utf8") as f:f.write(content)
+        write_narration(txt, content)
     check(txt.read_text()==content,"Lời đọc khác JSON")
     print("Kịch bản",script,"\nLời đọc",txt,"\nƯớc tính",estimate,"giây. Cần duyệt lại bản thảo.")
     return True
