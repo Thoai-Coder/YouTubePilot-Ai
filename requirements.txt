@@ -1,0 +1,17 @@
+# Configuration
+python-dotenv
+pydantic
+pydantic-settings
+
+# HTTP client
+httpx
+
+# Logging and terminal
+loguru
+rich
+
+# Testing
+pytest
+
+# AI Providers
+google-genai
